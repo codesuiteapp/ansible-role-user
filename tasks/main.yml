@@ -1,28 +1,10 @@
-# code: language=ansible
 ---
-# - name: Check if the group exists
-#   ansible.builtin.getent:
-#     database: group
-#     key: "{{ adm_group }}"
-#   register: group_exists
-#   ignore_errors: true
-#   when: create_user
-
 - name: Create group
   ansible.builtin.group:
     name: "{{ adm_group }}"
     state: present
     gid: "{{ adm_gid | default(omit) }}"
-  when: create_user
-  register: group_result
-
-- name: Check if the user exists
-  ansible.builtin.getent:
-    database: passwd
-    key: "{{ adm_user }}"
-  register: user_exists
-  ignore_errors: true
-  when: adm_user != 'root'
+  when: create_user | bool and adm_user != 'root'
 
 - name: Create user
   ansible.builtin.user:
@@ -32,8 +14,7 @@
     uid: "{{ adm_uid | default(omit) }}"
     append: true
     state: present
-  register: user_result
-  when: create_user and not user_exists.failed
+  when: create_user | bool and adm_user != 'root'
 
 - name: Create a 2048-bit SSH key for user
   ansible.builtin.user:
@@ -41,15 +22,14 @@
     generate_ssh_key: yes
     ssh_key_bits: 2048
     ssh_key_file: .ssh/id_rsa
-  register: ssh_key_result
-  when: create_ssh_key
+  when: create_ssh_key | bool
 
 - name: Change password of the {{ adm_user }}
   ansible.builtin.user:
     name: "{{ adm_user }}"
     password: "{{ passwd_adm_user | password_hash('sha512') }}" # aval-passwd.yml
-  register: password_result
-  when: adm_user != 'root' and change_passwd
+  no_log: true
+  when: adm_user != 'root' and change_passwd | bool
 
 - name: Add sudo privileges
   ansible.builtin.copy:
@@ -60,14 +40,4 @@
     group: root
     mode: '0440'
     validate: "/usr/sbin/visudo -c -f '%s'"
-  register: sudo_result
-  when: adm_user != 'root'
-
-- name: Print results
-  ansible.builtin.debug:
-    msg:
-      - "Group creation: {{ group_result | default('Not performed') }}"
-      - "User creation: {{ user_result | default('Not performed') }}"
-      - "SSH key creation: {{ ssh_key_result | default('Not performed') }}"
-      - "Password change: {{ password_result | default('Not performed') }}"
-      - "Sudo privileges: {{ sudo_result | default('Not performed') }}"
+  when: adm_user != 'root' and grant_passwordless_sudo | bool
