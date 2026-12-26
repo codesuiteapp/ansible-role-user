@@ -7,3 +7,5 @@ adm_uid: "1000"
 # passwd_adm_user: "__your_passwd_"
 
 create_ssh_key: false
+
+grant_passwordless_sudo: false
